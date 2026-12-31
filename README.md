@@ -2,9 +2,9 @@
 
 A KVKK-aware RAG agent that runs fully on your machine: it masks Turkish personal data (national ID, IBAN, card, phone, e-mail, plate, names, addresses) **before** documents are indexed, answers only from masked text, and checks every answer for leaks.
 
-**Try it in the browser:** [unickai.com/lab/local-guard](https://unickai.com/lab/local-guard/) · backup: [GitHub Pages](https://yeginbatuhan.github.io/local-guard/)
+**Try it:** [unickai.com/lab/local-guard](https://unickai.com/lab/local-guard/). Paste a text or upload a scanned document (image or PDF); it goes to the real LangGraph agent running on my machine (local LLM + OCR), and you get the masked text, the covered image and a masked answer back. Every run is traced in LangSmith with masked text only.
 
-**Skills shown:** LangGraph agents (conditional retry loop), RAG with local embeddings, PII detection (rules + local LLM), OCR, FastAPI, evaluation against a baseline.
+**Skills shown:** LangGraph agents (conditional routing, leak-check retry loop), RAG with local embeddings, PII detection (rules + local LLM), OCR with character-level boxes, LangSmith tracing without raw data, FastAPI, evaluation against a baseline.
 
 ![Result card](docs/card.png)
 
@@ -22,7 +22,9 @@ Companies in Türkiye want to ask questions over claim files, contracts and appl
 | Raw personal data leaked in answers to PII questions | 97% | **0%** |
 | Correct answers to normal questions | 100% | 100% |
 | Personal data stored raw in the index | 100% | 0% |
-| Avg. answer time (RTX 4070) | 8.7 s | 8.6 s |
+| Personal data still readable in covered scan images | n/a | 0% |
+| Answer facts (e.g. amounts) still readable after covering | n/a | 97% |
+| Avg. answer time (RTX 4070) | 8.6 s | 8.4 s |
 
 Detection by type:
 
@@ -41,7 +43,7 @@ Detection by type:
 ## How it works
 
 ```
-Ingest (LangGraph):  document / image (RapidOCR)
+Ingest (LangGraph):  document / image / PDF (RapidOCR)
                      → rules: TCKN (checksum), IBAN (mod-97), card (Luhn), phone, e-mail, plate
                      → local LLM (gemma4:12b via Ollama): person names, addresses
                      → mask with consistent placeholders ([KISI_1], [TCKN_1]) + local vault
@@ -52,6 +54,45 @@ Ask (LangGraph):     mask personal data in the question → retrieve → answer 
 ```
 
 An authorized user can unmask placeholders locally with `--reveal`; the vault never leaves the machine.
+
+### Live demo graph
+
+The web demo runs this graph (drawn from the code with `get_graph().draw_mermaid()`). Images go through OCR, personal data is covered on the image using character-level OCR boxes, and an optional question is answered from the masked text only:
+
+<!-- graph:start -->
+```mermaid
+graph TD;
+	__start__([<p>__start__</p>]):::first
+	ocr(ocr)
+	detect(detect)
+	cover_image(cover_image)
+	mask(mask)
+	guard_question(guard_question)
+	answer(answer)
+	leak_check(leak_check)
+	redact(redact)
+	__end__([<p>__end__</p>]):::last
+	__start__ -.-> detect;
+	__start__ -.-> ocr;
+	answer --> leak_check;
+	cover_image -. &nbsp;end&nbsp; .-> __end__;
+	cover_image -.-> guard_question;
+	detect --> mask;
+	guard_question --> answer;
+	leak_check -. &nbsp;done&nbsp; .-> __end__;
+	leak_check -. &nbsp;retry&nbsp; .-> answer;
+	leak_check -.-> redact;
+	mask -. &nbsp;end&nbsp; .-> __end__;
+	mask -.-> cover_image;
+	mask -.-> guard_question;
+	ocr --> detect;
+	redact --> __end__;
+```
+<!-- graph:end -->
+
+### Tracing without leaking
+
+LangSmith traces every node and LLM call, but raw text never enters the graph state: the request keeps the original text and image in process memory, detection runs with tracing disabled, and only masked text, counts and answers are traced. I checked a demo trace for every raw value (ID, name, phone, IBAN, plate, address): none of them appear.
 
 ## Run it
 
@@ -64,15 +105,16 @@ uv run local-guard ingest samples/*.txt          # txt or images (OCR)
 uv run local-guard ask "HA-1000 dosyasındaki hasar tutarı ne kadar?"
 uv run local-guard eval                          # synthetic benchmark, writes results/results.json
 uv run local-guard report                        # README table, docs page, result card
-uv run uvicorn local_guard.api:app               # POST /mask, /documents, /ask
+uv run python -m local_guard                     # API + demo page on http://127.0.0.1:8110
 uv run pytest
 ```
 
 ## Limits
 
 - The test set is synthetic (30 documents, 5 types). Rules catch standard formats; real documents with typos, OCR noise and odd formats will score lower.
+- The image numbers come from re-running OCR on the covered image. The one "unreadable" answer fact (8.000 TL) is clearly visible on the image; OCR re-read it as "8.oo0".
 - Name and address detection depends on the local LLM and can miss rare names or free-form addresses.
-- OCR (RapidOCR default model) drops Turkish diacritics and some spaces. On the scanned sample (`samples/HA-1000-scan.png`) the ID, phone, IBAN, plate and e-mail were still caught; name detection can suffer.
+- OCR (RapidOCR) drops Turkish diacritics and swallows spaces. I restore spaces from character boxes and match LLM findings tolerant to diacritics and spacing. The image test uses clean, computer-rendered scans; photos, skewed pages and handwriting will score lower.
 - Masking is consistent within a document, not across documents.
 - LangSmith tracing is off by default. Traces of the ingest step contain the raw document, so keep tracing off (or set `LANGSMITH_HIDE_INPUTS=true`) for real personal data.
 - No real personal data was used; all names, IDs and IBANs are randomly generated with valid checksums.

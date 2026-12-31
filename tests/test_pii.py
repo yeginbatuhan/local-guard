@@ -43,3 +43,13 @@ def test_vault_is_consistent():
 def test_leak_detection_ignores_spacing():
     assert leaked_values("numarası 0532-123-45-67 olarak", ["0532 123 45 67"]) == ["0532 123 45 67"]
     assert leaked_values("[TELEFON_1]", ["0532 123 45 67"]) == []
+
+
+def test_phone_formats():
+    from local_guard.pii import find_rule_entities
+
+    for phone in ["0532 418 77 21", "+90 532 418 77 21", "05324187721", "0 (312) 444 55 66", "(0312) 444 55 66",
+                  "0212-444-55-66", "+90 (216) 444 55 66", "0 532 418 77 21"]:
+        found = [e.text for e in find_rule_entities(f"Tel: {phone}.") if e.kind == "TELEFON"]
+        assert found == [phone], phone
+    assert not [e for e in find_rule_entities("Sipariş 1234567890 tamam") if e.kind == "TELEFON"]

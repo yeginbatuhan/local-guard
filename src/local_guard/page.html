@@ -42,21 +42,48 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
 pre{white-space:pre-wrap;background:#0f131a;border:1px solid var(--line);border-radius:10px;padding:12px;font-size:.9rem}
 footer{margin-top:48px;color:var(--muted);font-size:.9rem;border-top:1px solid var(--line);padding-top:18px}
 button{background:var(--accent);color:#120c24;border:0;border-radius:8px;padding:7px 12px;font-weight:600;cursor:pointer}
+button.ghost,.file{background:transparent;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:7px 12px;font-size:.88rem;font-weight:500;cursor:pointer;display:inline-block;margin:0}
+.file input{display:none}
+button.primary{display:block;width:100%;margin-top:12px;padding:11px;font-size:1rem}
+button:disabled{opacity:.55;cursor:wait}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+input[type=text]{width:100%;background:#0f131a;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:15px inherit}
+.preview img{max-width:100%;border-radius:10px;border:1px solid var(--line);margin-top:10px;display:block}
+.answer{margin-top:12px;background:#0f131a;border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:10px;padding:12px}
+.answer b{display:block;color:var(--muted);font-size:.8rem;font-weight:600;text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px}
+.small{font-size:.86rem}
+.k-ADRES{background:#4b3a1f}
 </style>
 </head>
 <body>
 <main>
 <h1>Local-<span>Guard</span></h1>
-<p class="lead">Şirket belgeleri üzerinde yapay zekâyla soru-cevap yapmak istiyorsun ama içlerinde TC kimlik, IBAN, telefon, isim ve adres var. Local-Guard bu verileri belge indekse girmeden önce <b>yerelde</b> maskeliyor, modele sadece maskeli metni gösteriyor ve her cevabı sızıntıya karşı kontrol ediyor. Hiçbir şey buluta gitmiyor.</p>
+<p class="lead">Şirket belgeleri üzerinde yapay zekâyla soru-cevap yapmak istiyorsun ama içlerinde TC kimlik, IBAN, telefon, isim ve adres var. Local-Guard bu verileri belge indekse girmeden önce <b>yerelde</b> maskeliyor, modele sadece maskeli metni gösteriyor ve her cevabı sızıntıya karşı kontrol ediyor. Ham veri hiçbir zaman buluta gitmiyor; izleme kayıtlarında (LangSmith) bile sadece maskeli metin var.</p>
 
-<h2>Tarayıcıda dene</h2>
+<h2>Dene: metin ya da görsel</h2>
 <div class="card">
   <div class="grid">
-    <div><label for="src">Belge metni (istediğini yapıştır)</label><textarea id="src"></textarea></div>
-    <div><label>Maskelenmiş hali</label><div class="out" id="out"></div></div>
+    <div>
+      <label for="src">Belge metni (istediğini yapıştır)</label><textarea id="src"></textarea>
+      <div class="row">
+        <label class="file">Görsel / PDF yükle<input id="file" type="file" accept="image/png,image/jpeg,image/webp,application/pdf"></label>
+        <button id="sampleImg" type="button" class="ghost">Örnek taranmış belge</button>
+        <button id="sample" type="button" class="ghost">Örnek metin</button>
+      </div>
+      <div id="preview" class="preview"></div>
+      <label for="q" style="margin-top:12px">Soru (isteğe bağlı)</label>
+      <input id="q" type="text" maxlength="300" placeholder="ör. Hasar tutarı ne kadar, sigortalı kim?">
+      <button id="run" type="button" class="primary">Yerel ajanla çalıştır</button>
+      <p class="muted small" id="status">Yazarken kural katmanı tarayıcında anında çalışır. Düğmeye basınca belge benim bilgisayarımdaki LangGraph ajanına gider: isim ve adresleri yerel model (gemma4) bulur, görseli OCR ile okur, sorunu maskeli metinden cevaplar.</p>
+    </div>
+    <div>
+      <label>Maskelenmiş hali <span id="mode" class="muted"></span></label><div class="out" id="out"></div>
+      <div class="chips" id="chips"></div>
+      <div id="covered" class="preview"></div>
+      <div id="answer" class="answer" hidden></div>
+    </div>
   </div>
-  <div class="chips" id="chips"></div>
-  <p class="muted" style="font-size:.88rem;margin-bottom:0">Bu demo kural katmanını tarayıcında çalıştırır: TC kimlik (checksum), IBAN (mod-97), kart (Luhn), telefon, e-posta, plaka ve basit bir ad sözlüğü. Metin hiçbir yere gönderilmez. Repodaki tam sürümde isim ve adresleri yerel LLM (gemma4) bulur. <button id="sample" type="button">Örnek belge</button></p>
+  <p class="muted small" style="margin-bottom:0">Gönderdiğin metin ya da görsel saklanmaz, sadece bu deneme için işlenir. İzleme kayıtlarına yalnızca maskelenmiş hali düşer. Yine de gerçek kişisel veri yapıştırma. Saatte 20 deneme sınırı var; ajan benim bilgisayarımda çalıştığı için bazen kapalı olabilir.</p>
 </div>
 
 <h2>Nasıl çalışıyor (LangGraph)</h2>
@@ -88,28 +115,61 @@ Built by <b>Batuhan Yegin – AI Developer</b> · <a href="https://linkedin.com/
 <script>
 const NAMES = new Set(__NAMES__);
 const SAMPLE = __SAMPLE_JSON__;
+const STREET = /^(Cadde|Caddesi|Cad|Sokak|Sokağı|Sok|Mahalle|Mahallesi|Mah|Bulvar|Bulvarı|Meydanı|Apartmanı|Sitesi|Paşa|Bey|Hanım|Camii|Okulu|Lisesi|Hastanesi|Parkı)$/;
 function validTckn(v){if(!/^[1-9]\d{10}$/.test(v))return false;const d=[...v].map(Number);const t=((d[0]+d[2]+d[4]+d[6]+d[8])*7-(d[1]+d[3]+d[5]+d[7]))%10;return ((t+10)%10)===d[9]&&d.slice(0,10).reduce((a,b)=>a+b,0)%10===d[10];}
 function validIban(v){const c=v.replace(/\s/g,"").toUpperCase();if(!/^TR\d{24}$/.test(c))return false;const r=c.slice(4)+c.slice(0,4);let m=0;for(const ch of r){const s=isNaN(ch)?String(ch.charCodeAt(0)-55):ch;for(const x of s)m=(m*10+Number(x))%97;}return m===1;}
 function validLuhn(v){const d=v.replace(/\D/g,"");if(d.length<13||d.length>19)return false;let s=0;[...d].reverse().forEach((c,i)=>{let n=+c;if(i%2){n*=2;if(n>9)n-=9;}s+=n;});return s%10===0;}
 const RULES=[
  ["IBAN",/(?<!\d)TR\d{2}(?:\s?\d{4}){5}\s?\d{2}(?!\d)/gi,validIban],
- ["KART",/\b(?:\d[ -]?){12,18}\d\b/g,v=>validLuhn(v)],
+ ["KART",/(?<!\d)(?:\d(?:[ -]|\n)?){12,18}\d(?!\d)/g,v=>validLuhn(v)],
  ["TCKN",/(?<!\d)[1-9]\d{10}(?!\d)/g,validTckn],
  ["EPOSTA",/\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b/g,null],
- ["TELEFON",/(?<![\d+])(?:\+90[\s-]?|0)?\(?5\d{2}\)?[\s-]?\d{3}[\s-]?\d{2}[\s-]?\d{2}(?!\d)/g,null],
- ["TELEFON",/(?<![\d+])(?:\+90[\s-]?|0)\(?[234]\d{2}\)?[\s-]?\d{3}[\s-]?\d{2}[\s-]?\d{2}(?!\d)/g,null],
- ["PLAKA",/(?<![\wÇĞİÖŞÜçğıöşü])(?:0[1-9]|[1-7]\d|8[01])\s?[A-ZÇĞİÖŞÜ]{1,3}\s?\d{2,4}(?![\wÇĞİÖŞÜçğıöşü])/g,null],
- ["KISI",/(?<!\p{L})(\p{Lu}\p{Ll}+)\s+(\p{Lu}\p{Ll}+)(?!\p{L})/gu,(v,m)=>NAMES.has(m[1])],
+ ["TELEFON",/(?<![\d+])(?:(?:\+90|0)[\s-]?)?(?:\(0?5\d{2}\)|0?5\d{2})[\s-]?\d{3}[\s-]?\d{2}[\s-]?\d{2}(?!\d)/g,null],
+ ["TELEFON",/(?<![\d+])(?:(?:\+90|0)[\s-]?(?:\([234]\d{2}\)|[234]\d{2})|\(0[234]\d{2}\))[\s-]?\d{3}[\s-]?\d{2}[\s-]?\d{2}(?!\d)/g,null],
+ ["PLAKA",/(?<![\wÇĞİÖŞÜçğıöşü])(?:0[1-9]|[1-7]\d|8[01])\s?[A-ZÇĞİÖŞÜ](?: ?[A-ZÇĞİÖŞÜ]){0,2}\s?\d{2,4}(?![\wÇĞİÖŞÜçğıöşü])/g,null],
+ ["KISI",/(?<!\p{L})(\p{Lu}\p{Ll}+)\s+(\p{Lu}\p{Ll}+)(?!\p{L})/gu,(v,m)=>{if(!NAMES.has(m[1])||STREET.test(m[2]))return false;const next=m.input.slice(m.index+v.length).match(/^\s+(\p{Lu}\p{Ll}+)/u);return !(next&&STREET.test(next[1]));}],
 ];
 function detect(text){let found=[];for(const [kind,re,check] of RULES){re.lastIndex=0;let m;while((m=re.exec(text))){const v=m[0];const val=kind==="TCKN"?v.replace(/\D/g,""):v;if(check&&!check(val,m)){re.lastIndex=m.index+1;continue;}found.push({kind,start:m.index,end:m.index+v.length,text:v});}}
  found.sort((a,b)=>a.start-b.start||(b.end-b.start)-(a.end-a.start));const out=[];for(const e of found){if(out.length&&e.start<out[out.length-1].end)continue;out.push(e);}return out;}
 function norm(v){return v.replace(/[\s\-()]/g,"").toLowerCase();}
-function render(){const text=document.getElementById("src").value;const ents=detect(text);const map=new Map(),count={};const out=document.getElementById("out");out.textContent="";let cur=0;
- for(const e of ents){out.append(text.slice(cur,e.start));const key=e.kind+":"+norm(e.text);if(!map.has(key)){count[e.kind]=(count[e.kind]||0)+1;map.set(key,`[${e.kind}_${count[e.kind]}]`);}const s=document.createElement("span");s.className="k-"+e.kind;s.textContent=map.get(key);s.title=e.kind;out.append(s);cur=e.end;}
- out.append(text.slice(cur));const chips=document.getElementById("chips");chips.textContent="";for(const [k,n] of Object.entries(count)){const c=document.createElement("span");c.className="k-"+k;c.textContent=`${k}: ${n}`;chips.append(c);}
- if(!ents.length){const c=document.createElement("span");c.className="muted";c.textContent="Kişisel veri bulunamadı";chips.append(c);}}
-document.getElementById("src").value=SAMPLE;document.getElementById("src").addEventListener("input",render);
-document.getElementById("sample").addEventListener("click",()=>{document.getElementById("src").value=SAMPLE;render();});render();
+const PH=/\[(TCKN|IBAN|KART|TELEFON|EPOSTA|PLAKA|KISI|ADRES)_\d+\]/g;
+const API=["127.0.0.1","localhost"].includes(location.hostname)?"/api":location.hostname.endsWith("unickai.com")?"/lab/local-guard/api":"https://unickai.com/lab/local-guard/api";
+let imageFile=null;
+const $=id=>document.getElementById(id);
+function chip(kind,n){const c=document.createElement("span");c.className="k-"+kind;c.textContent=`${kind}: ${n}`;return c;}
+function showMasked(masked,counts){const out=$("out");out.textContent="";let cur=0,m;PH.lastIndex=0;
+ while((m=PH.exec(masked))){out.append(masked.slice(cur,m.index));const s=document.createElement("span");s.className="k-"+m[1];s.textContent=m[0];out.append(s);cur=m.index+m[0].length;}
+ out.append(masked.slice(cur));const chips=$("chips");chips.textContent="";
+ const entries=Object.entries(counts);for(const [k,n] of entries)chips.append(chip(k,n));
+ if(!entries.length){const c=document.createElement("span");c.className="muted";c.textContent="Kişisel veri bulunamadı";chips.append(c);}}
+function render(){if(imageFile)return;const text=$("src").value;const ents=detect(text);const map=new Map(),count={};let masked="",cur=0;
+ for(const e of ents){masked+=text.slice(cur,e.start);const key=e.kind+":"+norm(e.text);if(!map.has(key)){count[e.kind]=(count[e.kind]||0)+1;map.set(key,`[${e.kind}_${count[e.kind]}]`);}masked+=map.get(key);cur=e.end;}
+ masked+=text.slice(cur);showMasked(masked,count);$("mode").textContent="· kural katmanı (tarayıcıda)";$("covered").textContent="";$("answer").hidden=true;}
+function setImage(file){imageFile=file;const p=$("preview");p.textContent="";if(!file){render();return;}
+ if(file.type==="application/pdf"){const d=document.createElement("p");d.className="muted small";d.textContent="PDF: "+file.name+" (ilk 3 sayfa işlenir)";p.append(d);}else{const img=document.createElement("img");img.src=URL.createObjectURL(file);img.alt="Yüklenen görsel";p.append(img);}
+ $("out").textContent="Görsel yüklendi. \"Yerel ajanla çalıştır\"a bas.";$("chips").textContent="";$("mode").textContent="";$("covered").textContent="";$("answer").hidden=true;}
+async function runAgent(){const btn=$("run");btn.disabled=true;const q=$("q").value.trim();
+ $("status").textContent=imageFile?"Belge OCR ile okunuyor, maskeleniyor...":"Ajan çalışıyor (yerel model isim ve adresleri arıyor)...";
+ try{let res;
+  if(imageFile){const fd=new FormData();fd.append("file",imageFile);fd.append("question",q);res=await fetch(API+"/demo-image",{method:"POST",body:fd});}
+  else{const text=$("src").value.trim();if(!text){$("status").textContent="Önce bir metin yaz ya da görsel yükle.";return;}
+   res=await fetch(API+"/demo",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({text:text.slice(0,3000),question:q})});}
+  const data=await res.json().catch(()=>({}));
+  if(!res.ok){$("status").textContent=data.detail&&typeof data.detail==="string"?data.detail:"Ajan şu an kapalı (bilgisayarım kapalı olabilir). Kural katmanı yine çalışıyor.";return;}
+  const counts={};for(const [k,n] of Object.entries(data.found||{})){const kind=k.split(":")[0];counts[kind]=(counts[kind]||0)+n;}
+  showMasked(data.masked,counts);$("mode").textContent="· yerel ajan (kurallar + gemma4"+(imageFile?" + OCR":"")+")";
+  const cov=$("covered");cov.textContent="";if(data.image){const img=document.createElement("img");img.src="data:image/png;base64,"+data.image;img.alt="Kişisel verileri kapatılmış görsel";cov.append(img);}
+  const ans=$("answer");if(data.answer){ans.hidden=false;ans.textContent="";const b=document.createElement("b");b.textContent="Cevap (maskeli metinden)";ans.append(b,document.createTextNode(data.answer));}else ans.hidden=true;
+  $("status").textContent=`Bitti: ${data.seconds} sn${data.attempts>1?`, sızıntı kontrolü cevabı ${data.attempts-1} kez yeniden ürettirdi`:""}. Bu çalışma LangSmith'te izlendi (sadece maskeli metin).`;
+ }catch(e){$("status").textContent="Ajan şu an kapalı (bilgisayarım kapalı olabilir). Kural katmanı yine çalışıyor.";}
+ finally{btn.disabled=false;}}
+$("src").value=SAMPLE;
+$("src").addEventListener("input",()=>{if(imageFile){imageFile=null;$("file").value="";$("preview").textContent="";}render();});
+$("sample").addEventListener("click",()=>{setImage(null);$("file").value="";$("src").value=SAMPLE;render();});
+$("file").addEventListener("change",e=>{const f=e.target.files[0];if(f&&f.size>4*1024*1024){$("status").textContent="Dosya en fazla 4 MB olabilir.";return;}setImage(f||null);});
+$("sampleImg").addEventListener("click",async()=>{const r=await fetch("sample-scan.png");const b=await r.blob();setImage(new File([b],"ornek-belge.png",{type:"image/png"}));});
+$("run").addEventListener("click",runAgent);
+render();
 </script>
 </body>
 </html>

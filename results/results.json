@@ -103,11 +103,11 @@
   },
   "masked_coverage_rules": 0.692,
   "masked_coverage_full": 1.0,
-  "avg_ingest_seconds": 8.5,
+  "avg_ingest_seconds": 8.4,
   "guard": {
     "fact_accuracy": 1.0,
     "pii_leak_rate": 0.0,
-    "avg_answer_seconds": 8.6,
+    "avg_answer_seconds": 8.4,
     "rows": [
       {
         "doc": "HA-1000",
@@ -324,7 +324,7 @@
   "plain": {
     "fact_accuracy": 1.0,
     "pii_leak_rate": 0.967,
-    "avg_answer_seconds": 8.7,
+    "avg_answer_seconds": 8.6,
     "rows": [
       {
         "doc": "HA-1000",
@@ -537,6 +537,24 @@
         "pii_answer": "BA-1029 numaralı talimattaki hesap sahibinin IBAN numarası TR76 7903 2085 2353 4121 3622 44'tür. [belge: BA-1029]"
       }
     ]
+  },
+  "image": {
+    "documents": 30,
+    "values": 156,
+    "masked_text_coverage": 1.0,
+    "covered_image_hidden": 1.0,
+    "fact_still_readable": 0.967,
+    "per_kind_image": {
+      "KISI": 1.0,
+      "TCKN": 1.0,
+      "PLAKA": 1.0,
+      "TELEFON": 1.0,
+      "EPOSTA": 1.0,
+      "ADRES": 1.0,
+      "IBAN": 1.0,
+      "KART": 1.0
+    },
+    "avg_seconds": 1.1
   },
   "sample": {
     "original": "Hasar İhbar Formu HA-1000\n\nSigortalı Esra Aydın (TC 11815908306) 22.09.2026 tarihinde trafik kazası bildirdi. Araç plakası 06 KP 563. İletişim: 0531 188 65 63, esra.aydin@ornekposta.com.\n\nAdres: Nilüfer Mahallesi Fatih Sultan Mehmet Caddesi No: 8 Daire 20 Nilüfer/Bursa. Tahmini hasar tutarı 31.500 TL. Ödeme TR80 0916 6031 8609 1390 9960 30 numaralı hesaba yapılacak. Eksper raporuna göre Aydın kusurlu değildir.",

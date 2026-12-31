@@ -121,3 +121,19 @@ def build(count: int = 30, seed: int = 7) -> list[Doc]:
             pii = (f"{code} numaralı talimattaki hesap sahibinin IBAN numarası nedir?", "IBAN")
         docs.append(Doc(code, kind, text, secrets, fact[0], fact[1], pii[0], pii[1]))
     return docs
+
+
+def render_image(text: str):
+    import textwrap
+
+    from PIL import Image, ImageDraw, ImageFont
+
+    font = ImageFont.truetype("C:/Windows/Fonts/arial.ttf", 26) if __import__("os").name == "nt" else ImageFont.load_default(26)
+    lines = []
+    for paragraph in text.split("\n"):
+        lines += textwrap.wrap(paragraph, 60) or [""]
+    image = Image.new("RGB", (1200, 60 + 40 * len(lines)), "white")
+    draw = ImageDraw.Draw(image)
+    for index, line in enumerate(lines):
+        draw.text((40, 30 + 40 * index), line, fill="black", font=font)
+    return image

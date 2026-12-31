@@ -48,12 +48,12 @@ def valid_luhn(value: str) -> bool:
 
 PATTERNS: list[tuple[str, re.Pattern, object]] = [
     ("IBAN", re.compile(r"(?<!\d)TR\d{2}(?:\s?\d{4}){5}\s?\d{2}(?!\d)", re.I), valid_iban),
-    ("KART", re.compile(r"\b(?:\d[ -]?){12,18}\d\b"), valid_luhn),
+    ("KART", re.compile(r"(?<!\d)(?:\d(?:[ -]|\n)?){12,18}\d(?!\d)"), valid_luhn),
     ("TCKN", re.compile(r"(?<!\d)[1-9]\d{10}(?!\d)"), valid_tckn),
     ("EPOSTA", re.compile(r"\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b"), None),
-    ("TELEFON", re.compile(r"(?<![\d+])(?:\+90[\s-]?|0)?\(?5\d{2}\)?[\s-]?\d{3}[\s-]?\d{2}[\s-]?\d{2}(?!\d)"), None),
-    ("TELEFON", re.compile(r"(?<![\d+])(?:\+90[\s-]?|0)\(?[234]\d{2}\)?[\s-]?\d{3}[\s-]?\d{2}[\s-]?\d{2}(?!\d)"), None),
-    ("PLAKA", re.compile(rf"(?<![\w])(?:0[1-9]|[1-7]\d|8[01])\s?[{TR_UPPER}]{{1,3}}\s?\d{{2,4}}(?![\w])"), None),
+    ("TELEFON", re.compile(r"(?<![\d+])(?:(?:\+90|0)[\s-]?)?(?:\(0?5\d{2}\)|0?5\d{2})[\s-]?\d{3}[\s-]?\d{2}[\s-]?\d{2}(?!\d)"), None),
+    ("TELEFON", re.compile(r"(?<![\d+])(?:(?:\+90|0)[\s-]?(?:\([234]\d{2}\)|[234]\d{2})|\(0[234]\d{2}\))[\s-]?\d{3}[\s-]?\d{2}[\s-]?\d{2}(?!\d)"), None),
+    ("PLAKA", re.compile(rf"(?<![\w])(?:0[1-9]|[1-7]\d|8[01])\s?[{TR_UPPER}](?: ?[{TR_UPPER}]){{0,2}}\s?\d{{2,4}}(?![\w])"), None),
 ]
 
 
@@ -77,11 +77,43 @@ def resolve_overlaps(entities: list[Entity]) -> list[Entity]:
     return chosen
 
 
+FOLD = {"ı": "ıiIİ", "i": "iıİI", "ş": "şs", "s": "sş", "ğ": "ğg", "g": "gğ", "ü": "üu", "u": "uü",
+        "ö": "öo", "o": "oö", "ç": "çc", "c": "cç"}
+
+
+def flexible_pattern(value: str) -> str:
+    out = []
+    for char in value.strip():
+        if char.isspace():
+            if not out or out[-1] != r"\s*":
+                out.append(r"\s*")
+            continue
+        if out and out[-1] != r"\s*":
+            out.append(r"\s?")
+        variants = FOLD.get(char.lower())
+        out.append("[" + re.escape(variants + variants.upper()) + "]" if variants else re.escape(char))
+    return "".join(out)
+
+
+def fuzzy_matches(value: str, text: str) -> list:
+    import regex
+
+    errors = max(1, len(value) // 12)
+    pattern = "(?:" + flexible_pattern(value) + "){e<=" + str(errors) + "}"
+    match = regex.search(pattern, text, regex.IGNORECASE | regex.BESTMATCH)
+    return [match] if match else []
+
+
 def locate(text: str, kind: str, values: list[str], source: str = "llm") -> list[Entity]:
     found = []
     for value in {v.strip() for v in values if v and len(v.strip()) > 2}:
-        for match in re.finditer(re.escape(value), text):
-            found.append(Entity(kind, value, match.start(), match.end(), source))
+        matches = list(re.finditer(re.escape(value), text))
+        if not matches:
+            matches = list(re.finditer(flexible_pattern(value), text, re.I))
+        if not matches and len(value) >= 12:
+            matches = fuzzy_matches(value, text)
+        for match in matches:
+            found.append(Entity(kind, match.group(0), match.start(), match.end(), source))
     return found
 
 

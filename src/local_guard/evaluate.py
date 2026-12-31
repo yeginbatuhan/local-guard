@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import json
+import re
+
+import regex
 import time
 from pathlib import Path
 
@@ -65,6 +68,54 @@ def answer_eval(guard: Guard, docs) -> dict:
             "avg_answer_seconds": round(sum(seconds) / len(seconds), 1), "rows": rows}
 
 
+FOLD_TABLE = str.maketrans("ıİşŞğĞüÜöÖçÇ", "iIsSgGuUoOcC")
+
+
+def folded(value: str) -> str:
+    return re.sub(r"[^0-9a-z@]", "", value.translate(FOLD_TABLE).lower())
+
+
+def image_eval(docs) -> dict:
+    import base64
+    import io
+
+    from langsmith import tracing_context
+    from PIL import Image
+
+    from . import demo
+    from .evalset import render_image
+    from .ocr import image_lines
+
+    per_kind: dict[str, list[int]] = {}
+    text_hidden = image_hidden = total = fact_kept = 0
+    seconds = []
+    for doc in docs:
+        with tracing_context(enabled=False):
+            result = demo.run(source="eval", image=render_image(doc.text))
+            covered = Image.open(io.BytesIO(base64.b64decode(result["image"])))
+            reread = folded(" ".join(line for line, _ in image_lines(covered)))
+        seconds.append(result["seconds"])
+        masked = folded(result["masked"])
+        fact_kept += bool(regex.search("(?:" + regex.escape(folded(doc.fact_answer)) + "){e<=1}", reread))
+        for kind, values in doc.secrets.items():
+            for value in values:
+                key = folded(value)
+                in_text = key not in masked
+                in_image = key not in reread
+                total += 1
+                text_hidden += in_text
+                image_hidden += in_image
+                per_kind.setdefault(kind, [0, 0])
+                per_kind[kind][0] += in_image
+                per_kind[kind][1] += 1
+    return {"documents": len(docs), "values": total,
+            "masked_text_coverage": round(text_hidden / total, 3),
+            "covered_image_hidden": round(image_hidden / total, 3),
+            "fact_still_readable": round(fact_kept / len(docs), 3),
+            "per_kind_image": {kind: round(hit / count, 3) for kind, (hit, count) in per_kind.items()},
+            "avg_seconds": round(sum(seconds[1:]) / max(1, len(seconds) - 1), 1)}
+
+
 def run(count: int = 30) -> dict:
     docs = build(count)
     rule_entities = [find_rule_entities(doc.text) for doc in docs]
@@ -90,6 +141,7 @@ def run(count: int = 30) -> dict:
         "avg_ingest_seconds": round(sum(ingest_seconds[1:]) / max(1, len(ingest_seconds) - 1), 1),
         "guard": answer_eval(guard, docs),
         "plain": answer_eval(plain, docs),
+        "image": image_eval(docs),
         "sample": {"original": docs[0].text, "masked": masked_texts[0]},
     }
     RESULTS.parent.mkdir(parents=True, exist_ok=True)
