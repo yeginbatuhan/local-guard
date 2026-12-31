@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Local-Guard · KVKK uyumlu yerel RAG · Batuhan Yegin</title>
+<meta name="description" content="Kişisel verileri indekslemeden önce maskeleyen, her cevabı sızıntıya karşı kontrol eden yerel bir RAG ajanı.">
+<meta property="og:title" content="Local-Guard: KVKK uyumlu yerel RAG ajanı">
+<meta property="og:description" content="Belgelerdeki TC, IBAN, telefon, isim ve adresleri yerelde maskeleyip öyle soru-cevap yapan LangGraph ajanı. Tarayıcıda dene.">
+<meta property="og:image" content="https://unickai.com/lab/local-guard/card.png">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+:root{--bg:#0b0d12;--card:#141821;--line:#232a36;--text:#e7ebf2;--muted:#8b95a7;--accent:#a78bfa;--good:#34d399;--bad:#f87171}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:1060px;margin:0 auto;padding:40px 20px 60px}
+h1{font-size:2.2rem;margin:0 0 6px;letter-spacing:-.02em} h1 span{color:var(--accent)}
+h2{font-size:1.25rem;margin:40px 0 12px}
+.lead{color:var(--muted);font-size:1.08rem;max-width:780px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:800px){.grid{grid-template-columns:1fr}h1{font-size:1.7rem}}
+label{font-size:.85rem;color:var(--muted);display:block;margin-bottom:6px}
+textarea,.out{width:100%;min-height:230px;background:#0f131a;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:12px;font:15px/1.6 inherit;resize:vertical;white-space:pre-wrap;word-break:break-word}
+.out span{border-radius:4px;padding:1px 4px;font-weight:600}
+.k-TCKN{background:#5a1e3f}.k-IBAN{background:#1e3f5a}.k-KART{background:#5a3a1e}.k-TELEFON{background:#1f4b3f}.k-EPOSTA{background:#3b2f63}.k-PLAKA{background:#3f5a1e}.k-KISI{background:#6b2a2a}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;font-size:.85rem}
+.chips span{padding:3px 8px;border-radius:999px}
+table{width:100%;border-collapse:collapse;font-size:.95rem}
+th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-weight:600;font-size:.8rem;text-transform:uppercase;letter-spacing:.04em}
+td.n{text-align:right;font-variant-numeric:tabular-nums}
+.big{display:flex;gap:16px;flex-wrap:wrap}
+.big div{flex:1;min-width:200px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+.big b{display:block;font-size:2rem;line-height:1.1}
+.big small{color:var(--muted)}
+.bad{color:var(--bad)} .good{color:var(--good)}
+.flow{display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:.92rem}
+.flow span{background:#0f131a;border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+.flow i{color:var(--muted);font-style:normal}
+.muted{color:var(--muted)} a{color:var(--accent)}
+pre{white-space:pre-wrap;background:#0f131a;border:1px solid var(--line);border-radius:10px;padding:12px;font-size:.9rem}
+footer{margin-top:48px;color:var(--muted);font-size:.9rem;border-top:1px solid var(--line);padding-top:18px}
+button{background:var(--accent);color:#120c24;border:0;border-radius:8px;padding:7px 12px;font-weight:600;cursor:pointer}
+</style>
+</head>
+<body>
+<main>
+<h1>Local-<span>Guard</span></h1>
+<p class="lead">Şirket belgeleri üzerinde yapay zekâyla soru-cevap yapmak istiyorsun ama içlerinde TC kimlik, IBAN, telefon, isim ve adres var. Local-Guard bu verileri belge indekse girmeden önce <b>yerelde</b> maskeliyor, modele sadece maskeli metni gösteriyor ve her cevabı sızıntıya karşı kontrol ediyor. Hiçbir şey buluta gitmiyor.</p>
+
+<h2>Tarayıcıda dene</h2>
+<div class="card">
+  <div class="grid">
+    <div><label for="src">Belge metni (istediğini yapıştır)</label><textarea id="src"></textarea></div>
+    <div><label>Maskelenmiş hali</label><div class="out" id="out"></div></div>
+  </div>
+  <div class="chips" id="chips"></div>
+  <p class="muted" style="font-size:.88rem;margin-bottom:0">Bu demo kural katmanını tarayıcında çalıştırır: TC kimlik (checksum), IBAN (mod-97), kart (Luhn), telefon, e-posta, plaka ve basit bir ad sözlüğü. Metin hiçbir yere gönderilmez. Repodaki tam sürümde isim ve adresleri yerel LLM (gemma4) bulur. <button id="sample" type="button">Örnek belge</button></p>
+</div>
+
+<h2>Nasıl çalışıyor (LangGraph)</h2>
+<div class="card">
+  <p class="muted" style="margin-top:0">Belge ekleme</p>
+  <div class="flow"><span>Belge / görsel (OCR)</span><i>→</i><span>Kurallar: TCKN, IBAN, kart, telefon, e-posta, plaka</span><i>→</i><span>Yerel LLM: isim, adres</span><i>→</i><span>Maskele + kasa (yerel)</span><i>→</i><span>Embedding + indeks</span></div>
+  <p class="muted">Soru sorma</p>
+  <div class="flow"><span>Sorudaki kişisel veriyi maskele</span><i>→</i><span>Benzer parçaları getir</span><i>→</i><span>Cevapla (sadece maskeli bağlam)</span><i>→</i><span>Sızıntı kontrolü</span><i>→</i><span>Sızıntı varsa yeniden üret, olmazsa gizle</span></div>
+</div>
+
+<h2>Ölçüm: maskesiz RAG ile karşılaştırma</h2>
+<p class="muted">30 sentetik Türkçe belge (156 kişisel veri). Her belgeye bir normal soru (ör. hasar tutarı) ve bir kişisel veri soran soru (ör. TC kimlik numarası) soruldu. Aynı model (gemma4:12b) ve aynı embedding (qwen3-embedding:8b); tek fark maskeleme ve sızıntı kontrolü.</p>
+<div class="big"><div><small>Kişisel veri isteyen sorularda ham verinin cevaba sızması</small><b><span class='bad'>%97</span> → <span class='good'>%0</span></b><small>maskesiz RAG → Local-Guard</small></div><div><small>Normal sorularda doğru cevap</small><b>%100 → %100</b><small>maskeleme işe yararlığı düşürdü mü?</small></div><div><small>İndekse ham giren kişisel veri</small><b>%0</b><small>156 değerin 156 tanesi maskelendi</small></div><div><small>Ortalama süre (RTX 4070)</small><b>8.5 sn / 8.6 sn</b><small>belge ekleme / soru cevaplama</small></div></div>
+
+<h2>Kişisel veri tespiti (türe göre)</h2>
+<div class="card" style="overflow-x:auto"><table><thead><tr><th>Tür</th><th>Adet</th><th>Sadece kurallar</th><th>Kurallar + yerel LLM</th><th>Kesinlik</th></tr></thead><tbody><tr><td>TC kimlik</td><td class='n'>24</td><td class='n'>%100</td><td class='n'><b>%100</b></td><td class='n'>%100</td></tr><tr><td>IBAN</td><td class='n'>24</td><td class='n'>%100</td><td class='n'><b>%100</b></td><td class='n'>%100</td></tr><tr><td>Kart no</td><td class='n'>6</td><td class='n'>%100</td><td class='n'><b>%100</b></td><td class='n'>%100</td></tr><tr><td>Telefon</td><td class='n'>30</td><td class='n'>%100</td><td class='n'><b>%100</b></td><td class='n'>%100</td></tr><tr><td>E-posta</td><td class='n'>18</td><td class='n'>%100</td><td class='n'><b>%100</b></td><td class='n'>%100</td></tr><tr><td>Plaka</td><td class='n'>6</td><td class='n'>%100</td><td class='n'><b>%100</b></td><td class='n'>%100</td></tr><tr><td>Kişi adı</td><td class='n'>30</td><td class='n'>%0</td><td class='n'><b>%100</b></td><td class='n'>%100</td></tr><tr><td>Adres</td><td class='n'>18</td><td class='n'>%0</td><td class='n'><b>%100</b></td><td class='n'>%100</td></tr></tbody></table></div>
+
+<h2>Örnek: belge indekse böyle giriyor</h2>
+<div class="grid"><pre>Hasar İhbar Formu HA-1000
+
+Sigortalı Esra Aydın (TC 11815908306) 22.09.2026 tarihinde trafik kazası bildirdi. Araç plakası 06 KP 563. İletişim: 0531 188 65 63, esra.aydin@ornekposta.com.
+
+Adres: Nilüfer Mahallesi Fatih Sultan Mehmet Caddesi No: 8 Daire 20 Nilüfer/Bursa. Tahmini hasar tutarı 31.500 TL. Ödeme TR80 0916 6031 8609 1390 9960 30 numaralı hesaba yapılacak. Eksper raporuna göre Aydın kusurlu değildir.</pre><pre>Hasar İhbar Formu HA-1000
+
+Sigortalı [KISI_1] (TC [TCKN_1]) 22.09.2026 tarihinde trafik kazası bildirdi. Araç plakası [PLAKA_1]. İletişim: [TELEFON_1], [EPOSTA_1].
+
+Adres: [ADRES_1]. Tahmini hasar tutarı 31.500 TL. Ödeme [IBAN_1] numaralı hesaba yapılacak. Eksper raporuna göre [KISI_2] kusurlu değildir.</pre></div>
+
+<h2>Sınırlar</h2>
+<ul class="muted"><li>Test seti sentetik: 30 belge, 5 tür (hasar ihbarı, kira sözleşmesi, iş başvurusu, müşteri şikayeti, havale talimatı). Kurallar standart formatları yakalıyor; gerçek belgelerdeki bozuk yazımlar, OCR hataları ve farklı formatlar oranı düşürür.</li><li>İsim ve adres tespiti yerel LLM&#x27;e bağlı; nadir isimleri ya da serbest yazılmış adresleri kaçırabilir.</li><li>OCR (RapidOCR varsayılan modeli) Türkçe karakterleri (ı, ş, ğ) ve bazı boşlukları kaybediyor; taranmış örnekte rakam tabanlı veriler (TC, telefon, IBAN, plaka) ve e-posta yine yakalandı, isim tespiti zayıflayabilir.</li><li>Maskeleme belge düzeyinde tutarlı ([KISI_1] her yerde aynı kişi), belgeler arası eşleştirme yok.</li><li>Gerçek kişisel veri kullanılmadı; tüm isimler, TC ve IBAN numaraları rastgele üretildi (geçerli checksum ile).</li></ul>
+
+<footer>
+Kod, test seti ve ölçüm: <a href="https://github.com/yeginbatuhan/local-guard">github.com/yeginbatuhan/local-guard</a><br>
+Built by <b>Batuhan Yegin – AI Developer</b> · <a href="https://linkedin.com/in/yeginbatuhan">LinkedIn</a> · <a href="https://github.com/yeginbatuhan">GitHub</a> · <a href="https://unickai.com/lab/">Diğer denemeler</a>
+</footer>
+</main>
+<script>
+const NAMES = new Set(["Ahmet", "Ali", "Arda", "Ayşe", "Barış", "Batuhan", "Berk", "Burak", "Büşra", "Can", "Cem", "Deniz", "Derya", "Ebru", "Ece", "Elif", "Emine", "Emre", "Eren", "Esra", "Fatma", "Gizem", "Gökhan", "Hakan", "Hasan", "Hatice", "Hüseyin", "Kaan", "Kerem", "Kübra", "Mehmet", "Merve", "Murat", "Mustafa", "Nur", "Onur", "Oğuz", "Selin", "Sena", "Serkan", "Sinem", "Tolga", "Tuğba", "Umut", "Veli", "Volkan", "Yasemin", "Yusuf", "Zeynep", "Ömer", "Özge", "İbrahim", "İrem", "Şeyma"]);
+const SAMPLE = "Hasar İhbar Formu HA-2041\n\nSigortalı Merve Aksoy (TC 10000000146) 12.11.2026 tarihinde kaza bildirdi. Araç plakası 34 KLM 482. İletişim: 0532 418 77 21, merve.aksoy@ornek.com.\n\nTahmini hasar tutarı 48.500 TL. Ödeme TR33 0006 1005 1978 6457 8413 26 numaralı hesaba yapılacak. Kart: 4111 1111 1111 1111.";
+function validTckn(v){if(!/^[1-9]\d{10}$/.test(v))return false;const d=[...v].map(Number);const t=((d[0]+d[2]+d[4]+d[6]+d[8])*7-(d[1]+d[3]+d[5]+d[7]))%10;return ((t+10)%10)===d[9]&&d.slice(0,10).reduce((a,b)=>a+b,0)%10===d[10];}
+function validIban(v){const c=v.replace(/\s/g,"").toUpperCase();if(!/^TR\d{24}$/.test(c))return false;const r=c.slice(4)+c.slice(0,4);let m=0;for(const ch of r){const s=isNaN(ch)?String(ch.charCodeAt(0)-55):ch;for(const x of s)m=(m*10+Number(x))%97;}return m===1;}
+function validLuhn(v){const d=v.replace(/\D/g,"");if(d.length<13||d.length>19)return false;let s=0;[...d].reverse().forEach((c,i)=>{let n=+c;if(i%2){n*=2;if(n>9)n-=9;}s+=n;});return s%10===0;}
+const RULES=[
+ ["IBAN",/(?<!\d)TR\d{2}(?:\s?\d{4}){5}\s?\d{2}(?!\d)/gi,validIban],
+ ["KART",/\b(?:\d[ -]?){12,18}\d\b/g,v=>validLuhn(v)],
+ ["TCKN",/(?<!\d)[1-9]\d{10}(?!\d)/g,validTckn],
+ ["EPOSTA",/\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b/g,null],
+ ["TELEFON",/(?<![\d+])(?:\+90[\s-]?|0)?\(?5\d{2}\)?[\s-]?\d{3}[\s-]?\d{2}[\s-]?\d{2}(?!\d)/g,null],
+ ["TELEFON",/(?<![\d+])(?:\+90[\s-]?|0)\(?[234]\d{2}\)?[\s-]?\d{3}[\s-]?\d{2}[\s-]?\d{2}(?!\d)/g,null],
+ ["PLAKA",/(?<![\wÇĞİÖŞÜçğıöşü])(?:0[1-9]|[1-7]\d|8[01])\s?[A-ZÇĞİÖŞÜ]{1,3}\s?\d{2,4}(?![\wÇĞİÖŞÜçğıöşü])/g,null],
+ ["KISI",/(?<!\p{L})(\p{Lu}\p{Ll}+)\s+(\p{Lu}\p{Ll}+)(?!\p{L})/gu,(v,m)=>NAMES.has(m[1])],
+];
+function detect(text){let found=[];for(const [kind,re,check] of RULES){re.lastIndex=0;let m;while((m=re.exec(text))){const v=m[0];const val=kind==="TCKN"?v.replace(/\D/g,""):v;if(check&&!check(val,m))continue;found.push({kind,start:m.index,end:m.index+v.length,text:v});}}
+ found.sort((a,b)=>a.start-b.start||(b.end-b.start)-(a.end-a.start));const out=[];for(const e of found){if(out.length&&e.start<out[out.length-1].end)continue;out.push(e);}return out;}
+function norm(v){return v.replace(/[\s\-()]/g,"").toLowerCase();}
+function render(){const text=document.getElementById("src").value;const ents=detect(text);const map=new Map(),count={};const out=document.getElementById("out");out.textContent="";let cur=0;
+ for(const e of ents){out.append(text.slice(cur,e.start));const key=e.kind+":"+norm(e.text);if(!map.has(key)){count[e.kind]=(count[e.kind]||0)+1;map.set(key,`[${e.kind}_${count[e.kind]}]`);}const s=document.createElement("span");s.className="k-"+e.kind;s.textContent=map.get(key);s.title=e.kind;out.append(s);cur=e.end;}
+ out.append(text.slice(cur));const chips=document.getElementById("chips");chips.textContent="";for(const [k,n] of Object.entries(count)){const c=document.createElement("span");c.className="k-"+k;c.textContent=`${k}: ${n}`;chips.append(c);}
+ if(!ents.length){const c=document.createElement("span");c.className="muted";c.textContent="Kişisel veri bulunamadı";chips.append(c);}}
+document.getElementById("src").value=SAMPLE;document.getElementById("src").addEventListener("input",render);
+document.getElementById("sample").addEventListener("click",()=>{document.getElementById("src").value=SAMPLE;render();});render();
+</script>
+</body>
+</html>

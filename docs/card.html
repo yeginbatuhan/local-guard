@@ -1,0 +1,27 @@
+<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8"><style>
+body{margin:0;background:#0b0d12;color:#e7ebf2;font-family:"Segoe UI",system-ui,sans-serif}
+.c{width:1200px;height:1200px;box-sizing:border-box;padding:66px 70px;display:flex;flex-direction:column}
+.k{color:#a78bfa;font-size:25px;font-weight:600;letter-spacing:.06em;text-transform:uppercase}
+h1{font-size:70px;line-height:1.06;margin:16px 0 14px;letter-spacing:-.02em} h1 b{color:#a78bfa}
+.s{font-size:28px;color:#9aa4b6;margin:0 0 34px;line-height:1.4}
+.duo{display:flex;gap:22px;margin-bottom:26px} .duo .box{flex:1}
+.box{background:#141821;border:1px solid #232a36;border-radius:22px;padding:26px 28px}
+.lab{font-size:22px;color:#8b95a7;margin-bottom:10px}
+.num{font-size:64px;font-weight:800;line-height:1} .red{color:#f87171} .green{color:#34d399}
+.sub{font-size:22px;color:#8b95a7;margin-top:8px}
+.flow{font-size:24px;line-height:1.5;color:#c9d1dc} .flow b{color:#a78bfa}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px 40px;font-size:26px;margin-top:6px}
+.r{display:flex;justify-content:space-between;border-bottom:1px solid #232a36;padding:8px 0} .r b{color:#34d399}
+.f{margin-top:auto;display:flex;justify-content:space-between;font-size:25px;color:#8b95a7} .f b{color:#e7ebf2}
+</style></head><body><div class="c">
+<div class="k">Yerel · LangGraph · gemma4:12b · RTX 4070</div>
+<h1>KVKK uyumlu RAG:<br>kişisel veri <b>indekse hiç girmiyor</b></h1>
+<p class="s">TC, IBAN, kart, telefon, isim ve adres belge indekslenmeden önce yerelde maskeleniyor; her cevap sızıntıya karşı kontrol ediliyor.</p>
+<div class="duo">
+<div class="box"><div class="lab">Kişisel veri soran sorularda sızıntı</div><div class="num"><span class="red">%97</span> → <span class="green">%0</span></div><div class="sub">maskesiz RAG → Local-Guard</div></div>
+<div class="box"><div class="lab">Normal sorularda doğru cevap</div><div class="num">%100 → %100</div><div class="sub">maskeleme işe yararlığı korudu mu?</div></div>
+</div>
+<div class="box" style="margin-bottom:26px"><div class="lab">Tespit oranı (30 sentetik belge, 156 kişisel veri)</div><div class="grid"><div class='r'><span>TC kimlik</span><b>%100</b></div><div class='r'><span>IBAN</span><b>%100</b></div><div class='r'><span>Kart no</span><b>%100</b></div><div class='r'><span>Telefon</span><b>%100</b></div><div class='r'><span>E-posta</span><b>%100</b></div><div class='r'><span>Plaka</span><b>%100</b></div><div class='r'><span>Kişi adı</span><b>%100</b></div><div class='r'><span>Adres</span><b>%100</b></div></div></div>
+<div class="box"><div class="flow">Belge → <b>kurallar</b> (checksum'lı TC/IBAN/kart) → <b>yerel LLM</b> (isim, adres) → maskele → indeksle<br>Soru → getir → cevapla → <b>sızıntı kontrolü</b> → gerekirse yeniden üret</div></div>
+<div class="f"><span>Dene: <b>unickai.com/lab/local-guard</b></span><span>Batuhan Yegin – AI Developer</span></div>
+</div></body></html>

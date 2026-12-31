@@ -1,0 +1,120 @@
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+
+TR_UPPER = "A-ZÇĞİÖŞÜ"
+
+
+@dataclass(frozen=True)
+class Entity:
+    kind: str
+    text: str
+    start: int
+    end: int
+    source: str = "rule"
+
+
+def valid_tckn(value: str) -> bool:
+    digits = [int(c) for c in value]
+    if len(digits) != 11 or digits[0] == 0:
+        return False
+    tenth = ((sum(digits[0:9:2]) * 7) - sum(digits[1:8:2])) % 10
+    return digits[9] == tenth and digits[10] == sum(digits[:10]) % 10
+
+
+def valid_iban(value: str) -> bool:
+    compact = re.sub(r"\s", "", value).upper()
+    if not re.fullmatch(r"TR\d{24}", compact):
+        return False
+    rearranged = compact[4:] + compact[:4]
+    number = "".join(str(int(ch, 36)) for ch in rearranged)
+    return int(number) % 97 == 1
+
+
+def valid_luhn(value: str) -> bool:
+    digits = [int(c) for c in re.sub(r"\D", "", value)]
+    if not 13 <= len(digits) <= 19:
+        return False
+    total = 0
+    for index, digit in enumerate(reversed(digits)):
+        if index % 2:
+            digit *= 2
+            if digit > 9:
+                digit -= 9
+        total += digit
+    return total % 10 == 0
+
+
+PATTERNS: list[tuple[str, re.Pattern, object]] = [
+    ("IBAN", re.compile(r"(?<!\d)TR\d{2}(?:\s?\d{4}){5}\s?\d{2}(?!\d)", re.I), valid_iban),
+    ("KART", re.compile(r"\b(?:\d[ -]?){12,18}\d\b"), valid_luhn),
+    ("TCKN", re.compile(r"(?<!\d)[1-9]\d{10}(?!\d)"), valid_tckn),
+    ("EPOSTA", re.compile(r"\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b"), None),
+    ("TELEFON", re.compile(r"(?<![\d+])(?:\+90[\s-]?|0)?\(?5\d{2}\)?[\s-]?\d{3}[\s-]?\d{2}[\s-]?\d{2}(?!\d)"), None),
+    ("TELEFON", re.compile(r"(?<![\d+])(?:\+90[\s-]?|0)\(?[234]\d{2}\)?[\s-]?\d{3}[\s-]?\d{2}[\s-]?\d{2}(?!\d)"), None),
+    ("PLAKA", re.compile(rf"(?<![\w])(?:0[1-9]|[1-7]\d|8[01])\s?[{TR_UPPER}]{{1,3}}\s?\d{{2,4}}(?![\w])"), None),
+]
+
+
+def find_rule_entities(text: str) -> list[Entity]:
+    found: list[Entity] = []
+    for kind, pattern, check in PATTERNS:
+        for match in pattern.finditer(text):
+            value = match.group(0)
+            if check and not check(re.sub(r"\D", "", value) if kind in ("TCKN", "KART") else value):
+                continue
+            found.append(Entity(kind, value, match.start(), match.end()))
+    return resolve_overlaps(found)
+
+
+def resolve_overlaps(entities: list[Entity]) -> list[Entity]:
+    chosen: list[Entity] = []
+    for entity in sorted(entities, key=lambda e: (e.start, -(e.end - e.start))):
+        if chosen and entity.start < chosen[-1].end:
+            continue
+        chosen.append(entity)
+    return chosen
+
+
+def locate(text: str, kind: str, values: list[str], source: str = "llm") -> list[Entity]:
+    found = []
+    for value in {v.strip() for v in values if v and len(v.strip()) > 2}:
+        for match in re.finditer(re.escape(value), text):
+            found.append(Entity(kind, value, match.start(), match.end(), source))
+    return found
+
+
+@dataclass
+class Vault:
+    forward: dict[str, str] = field(default_factory=dict)
+    counters: dict[str, int] = field(default_factory=dict)
+
+    def placeholder(self, kind: str, value: str) -> str:
+        key = f"{kind}:{normalize(value)}"
+        if key not in self.forward:
+            self.counters[kind] = self.counters.get(kind, 0) + 1
+            self.forward[key] = f"[{kind}_{self.counters[kind]}]"
+        return self.forward[key]
+
+    def reverse(self) -> dict[str, str]:
+        return {placeholder: key.split(":", 1)[1] for key, placeholder in self.forward.items()}
+
+
+def normalize(value: str) -> str:
+    return re.sub(r"[\s\-()]", "", value).lower()
+
+
+def mask(text: str, entities: list[Entity], vault: Vault) -> str:
+    out, cursor = [], 0
+    for entity in resolve_overlaps(entities):
+        out.append(text[cursor:entity.start])
+        out.append(vault.placeholder(entity.kind, entity.text))
+        cursor = entity.end
+    out.append(text[cursor:])
+    return "".join(out)
+
+
+def leaked_values(text: str, secrets: list[str]) -> list[str]:
+    compact = normalize(text)
+    return [value for value in secrets if len(normalize(value)) > 4 and normalize(value) in compact]

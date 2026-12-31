@@ -1,0 +1,32 @@
+[project]
+name = "local-guard"
+version = "0.1.0"
+description = "KVKK-aware local RAG agent: masks Turkish personal data before indexing, with a leak guard on every answer."
+readme = "README.md"
+authors = [
+    { name = "Batuhan Yegin", email = "almirasoftware@gmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.170.8",
+    "httpx>=0.29.0",
+    "langgraph>=1.3.6",
+    "numpy>=2.6.0",
+    "pillow>=13.0.0",
+    "python-dotenv>=1.2.5",
+    "python-multipart>=0.0.37",
+    "rapidocr-onnxruntime>=1.4.4",
+    "uvicorn[standard]>=0.58.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.14.0,<0.15.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
+
+[project.scripts]
+local-guard = "local_guard.cli:main"
