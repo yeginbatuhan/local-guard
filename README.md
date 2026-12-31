@@ -74,6 +74,7 @@ uv run pytest
 - Name and address detection depends on the local LLM and can miss rare names or free-form addresses.
 - OCR (RapidOCR default model) drops Turkish diacritics and some spaces. On the scanned sample (`samples/HA-1000-scan.png`) the ID, phone, IBAN, plate and e-mail were still caught; name detection can suffer.
 - Masking is consistent within a document, not across documents.
+- LangSmith tracing is off by default. Traces of the ingest step contain the raw document, so keep tracing off (or set `LANGSMITH_HIDE_INPUTS=true`) for real personal data.
 - No real personal data was used; all names, IDs and IBANs are randomly generated with valid checksums.
 
 ## Source
