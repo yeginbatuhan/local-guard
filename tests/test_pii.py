@@ -27,11 +27,11 @@ def test_rule_entities_and_mask():
     text = (f"Sigortalı TC {tckn}, tel 0532 123 45 67, e-posta ali.kaya@ornek.com, "
             "IBAN TR33 0006 1005 1978 6457 8413 26, plaka 34 ABC 123. Poliçe no 12345678901.")
     kinds = [e.kind for e in find_rule_entities(text)]
-    assert kinds == ["TCKN", "TELEFON", "EPOSTA", "IBAN", "PLAKA"]
+    assert kinds == ["TCKN", "TELEFON", "EPOSTA", "IBAN", "PLAKA", "POLICE"]
     vault = Vault()
     masked = mask(text, find_rule_entities(text), vault)
     assert tckn not in masked and "[TCKN_1]" in masked and "[IBAN_1]" in masked
-    assert "12345678901" in masked
+    assert "12345678901" not in masked and "[POLICE_1]" in masked
 
 
 def test_vault_is_consistent():
@@ -53,3 +53,13 @@ def test_phone_formats():
         found = [e.text for e in find_rule_entities(f"Tel: {phone}.") if e.kind == "TELEFON"]
         assert found == [phone], phone
     assert not [e for e in find_rule_entities("Sipariş 1234567890 tamam") if e.kind == "TELEFON"]
+
+
+def test_form_numbers_and_glued_plates():
+    text = ("Sasi No:WDBAB12C NX4012345\nSurucu Belge No.Ve Sinif:204518 B\nPolice No.:900123456789012\n"
+            "Plaka: 06 TRK 482\nKAVSAKTAN06TRK482ARACIMLA")
+    found = {(e.kind, e.text) for e in find_rule_entities(text)}
+    assert ("SASI", "WDBAB12C NX4012345") in found
+    assert ("BELGE", "204518") in found
+    assert ("POLICE", "900123456789012") in found
+    assert ("PLAKA", "06TRK482") in found

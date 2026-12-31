@@ -137,3 +137,23 @@ def read_document(path: Path | str) -> str:
     if path.suffix.lower() in IMAGE_TYPES:
         return image_to_text(path)
     return path.read_text(encoding="utf-8")
+
+
+def signature_boxes(image) -> list[tuple[int, int, int, int]]:
+    import cv2
+    import numpy as np
+
+    rgb = np.asarray(image.convert("RGB")).astype(int)
+    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    raw = ((b - r > 40) & (b - g > 25) & (rgb.mean(axis=2) < 170)).astype(np.uint8)
+    grown = cv2.dilate(raw, np.ones((15, 15), np.uint8))
+    count, _, stats, _ = cv2.connectedComponentsWithStats(grown)
+    height, width = raw.shape
+    boxes = []
+    for x, y, w, h, _ in stats[1:count]:
+        if w < width * 0.04 or h < height * 0.015 or w > h * 6:
+            continue
+        if raw[y:y + h, x:x + w].mean() > 0.35:
+            continue
+        boxes.append((int(x) - 8, int(y) - 8, int(x + w) + 8, int(y + h) + 8))
+    return boxes

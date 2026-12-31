@@ -78,6 +78,8 @@ def _route_after_mask(state: DemoState) -> str:
 def _cover_image(state: DemoState) -> DemoState:
     from PIL import ImageDraw
 
+    from .ocr import signature_boxes
+
     private = _private_of(state)
     image = private["image"].convert("RGB")
     draw = ImageDraw.Draw(image)
@@ -93,10 +95,16 @@ def _cover_image(state: DemoState) -> DemoState:
             else:
                 row.append(rect)
         covered += _fill(draw, row)
+    signatures = signature_boxes(image)
+    for box in signatures:
+        draw.rectangle(box, fill=(20, 20, 28))
     buffer = io.BytesIO()
     image.save(buffer, format="PNG")
     private["covered"] = base64.b64encode(buffer.getvalue()).decode()
-    return {"covered_boxes": covered}
+    found = dict(state.get("found", {}))
+    if signatures:
+        found["IMZA:image"] = len(signatures)
+    return {"covered_boxes": covered + len(signatures), "found": found}
 
 
 def _fill(draw, row: list) -> int:

@@ -14,7 +14,8 @@ CARD = Path("docs/card.html")
 START, END = "<!-- results:start -->", "<!-- results:end -->"
 GRAPH_START, GRAPH_END = "<!-- graph:start -->", "<!-- graph:end -->"
 LABELS = {"TCKN": "TC kimlik", "IBAN": "IBAN", "KART": "Kart no", "TELEFON": "Telefon", "EPOSTA": "E-posta",
-          "PLAKA": "Plaka", "KISI": "Kişi adı", "ADRES": "Adres"}
+          "PLAKA": "Plaka", "KISI": "Kişi adı", "ADRES": "Adres",
+          "SASI": "Şasi no", "POLICE": "Poliçe no", "BELGE": "Belge no"}
 EXTRA_NAMES = ["Ali", "Veli", "Hasan", "Hüseyin", "İbrahim", "Yusuf", "Ömer", "Can", "Ece", "Merve", "Kübra", "Sena",
                "Hatice", "Emine", "Şeyma", "Özge", "Tuğba", "Gökhan", "Onur", "Kerem", "Barış", "Tolga", "Umut",
                "Volkan", "Sinem", "Derya", "Ebru", "Nur", "Batuhan", "Berk", "Eren", "Kaan", "Arda", "Yasemin"]

@@ -114,6 +114,8 @@ uv run pytest
 - The test set is synthetic (30 documents, 5 types). Rules catch standard formats; real documents with typos, OCR noise and odd formats will score lower.
 - The image numbers come from re-running OCR on the covered image. The one "unreadable" answer fact (8.000 TL) is clearly visible on the image; OCR re-read it as "8.oo0".
 - Name and address detection depends on the local LLM and can miss rare names or free-form addresses.
+- Form fields are covered too: chassis number (VIN), policy number, licence / document numbers (label-based rules). A value found once is also covered where OCR glued it to other words (e.g. a plate inside "...06TRK482ARACIMLA").
+- Signatures are covered when written in blue ink (colour-based detection). Black-ink signatures, stamps and photos of faces are not covered yet.
 - OCR (RapidOCR) drops Turkish diacritics and swallows spaces. I restore spaces from character boxes and match LLM findings tolerant to diacritics and spacing. The image test uses clean, computer-rendered scans; photos, skewed pages and handwriting will score lower.
 - Masking is consistent within a document, not across documents.
 - LangSmith tracing is off by default. Traces of the ingest step contain the raw document, so keep tracing off (or set `LANGSMITH_HIDE_INPUTS=true`) for real personal data.

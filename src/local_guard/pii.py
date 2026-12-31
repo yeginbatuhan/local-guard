@@ -46,7 +46,15 @@ def valid_luhn(value: str) -> bool:
     return total % 10 == 0
 
 
+def mixed_vin(value: str) -> bool:
+    return bool(re.search(r"\d", value)) and bool(re.search(r"[A-Z]", value))
+
+
 PATTERNS: list[tuple[str, re.Pattern, object]] = [
+    ("POLICE", re.compile(r"Pol[iıİI][çcÇC]e\s*No\.?\s*[:.]?\s*(?P<v>\d(?:[\s-]?\d){5,24})(?!\d)", re.I), None),
+    ("BELGE", re.compile(r"Belge\s*No[^:\n]{0,25}:\s*(?P<v>\d{3,12})(?!\d)", re.I), None),
+    ("SASI", re.compile(r"[ŞS]as[iıİI]\s*No\.?\s*[:.]?\s*(?P<v>(?:[A-Za-z0-9] ?){16}[A-Za-z0-9])(?![A-Za-z0-9])", re.I), None),
+    ("SASI", re.compile(r"(?<![A-Z0-9])[A-HJ-NPR-Z0-9]{17}(?![A-Z0-9])"), mixed_vin),
     ("IBAN", re.compile(r"(?<!\d)TR\d{2}(?:\s?\d{4}){5}\s?\d{2}(?!\d)", re.I), valid_iban),
     ("KART", re.compile(r"(?<!\d)(?:\d(?:[ -]|\n)?){12,18}\d(?!\d)"), valid_luhn),
     ("TCKN", re.compile(r"(?<!\d)[1-9]\d{10}(?!\d)"), valid_tckn),
@@ -61,11 +69,22 @@ def find_rule_entities(text: str) -> list[Entity]:
     found: list[Entity] = []
     for kind, pattern, check in PATTERNS:
         for match in pattern.finditer(text):
-            value = match.group(0)
+            group = "v" if "v" in pattern.groupindex else 0
+            value = match.group(group)
             if check and not check(re.sub(r"\D", "", value) if kind in ("TCKN", "KART") else value):
                 continue
-            found.append(Entity(kind, value, match.start(), match.end()))
-    return resolve_overlaps(found)
+            found.append(Entity(kind, value, match.start(group), match.end(group)))
+    return resolve_overlaps(spread(text, found))
+
+
+def spread(text: str, entities: list[Entity]) -> list[Entity]:
+    extra = []
+    for entity in entities:
+        if len(normalize(entity.text)) < 6:
+            continue
+        for match in re.finditer(flexible_pattern(entity.text), text, re.I):
+            extra.append(Entity(entity.kind, match.group(0), match.start(), match.end(), entity.source))
+    return entities + extra
 
 
 def resolve_overlaps(entities: list[Entity]) -> list[Entity]:

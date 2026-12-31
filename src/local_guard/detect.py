@@ -3,7 +3,7 @@ from __future__ import annotations
 from langsmith import traceable
 
 from .llm import chat_json
-from .pii import Entity, find_rule_entities, locate, resolve_overlaps
+from .pii import Entity, find_rule_entities, locate, resolve_overlaps, spread
 
 NER_SYSTEM = """Türkçe metinlerde KVKK kapsamındaki kişisel verileri bulan bir asistansın.
 Sadece metinde AYNEN geçen ifadeleri döndür, değiştirme, tahmin etme.
@@ -28,7 +28,7 @@ def llm_entities(text: str) -> list[Entity]:
 def detect(text: str, use_llm: bool = True) -> list[Entity]:
     entities = find_rule_entities(text)
     if use_llm:
-        entities += llm_entities(text)
+        entities += spread(text, llm_entities(text))
     rules_first = sorted(entities, key=lambda e: (e.source != "rule", e.start))
     chosen: list[Entity] = []
     for entity in rules_first:

@@ -23,7 +23,7 @@ h2{font-size:1.25rem;margin:40px 0 12px}
 label{font-size:.85rem;color:var(--muted);display:block;margin-bottom:6px}
 textarea,.out{width:100%;min-height:230px;background:#0f131a;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:12px;font:15px/1.6 inherit;resize:vertical;white-space:pre-wrap;word-break:break-word}
 .out span{border-radius:4px;padding:1px 4px;font-weight:600}
-.k-TCKN{background:#5a1e3f}.k-IBAN{background:#1e3f5a}.k-KART{background:#5a3a1e}.k-TELEFON{background:#1f4b3f}.k-EPOSTA{background:#3b2f63}.k-PLAKA{background:#3f5a1e}.k-KISI{background:#6b2a2a}
+.k-TCKN{background:#5a1e3f}.k-IBAN{background:#1e3f5a}.k-KART{background:#5a3a1e}.k-TELEFON{background:#1f4b3f}.k-EPOSTA{background:#3b2f63}.k-PLAKA{background:#3f5a1e}.k-KISI{background:#6b2a2a}.k-SASI{background:#4a3a5a}.k-POLICE{background:#2a4a5a}.k-BELGE{background:#5a4a2a}.k-IMZA{background:#2a2a5a}
 .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;font-size:.85rem}
 .chips span{padding:3px 8px;border-radius:999px}
 table{width:100%;border-collapse:collapse;font-size:.95rem}
@@ -128,6 +128,10 @@ function validTckn(v){if(!/^[1-9]\d{10}$/.test(v))return false;const d=[...v].ma
 function validIban(v){const c=v.replace(/\s/g,"").toUpperCase();if(!/^TR\d{24}$/.test(c))return false;const r=c.slice(4)+c.slice(0,4);let m=0;for(const ch of r){const s=isNaN(ch)?String(ch.charCodeAt(0)-55):ch;for(const x of s)m=(m*10+Number(x))%97;}return m===1;}
 function validLuhn(v){const d=v.replace(/\D/g,"");if(d.length<13||d.length>19)return false;let s=0;[...d].reverse().forEach((c,i)=>{let n=+c;if(i%2){n*=2;if(n>9)n-=9;}s+=n;});return s%10===0;}
 const RULES=[
+ ["POLICE",/(?<=Pol[iıİI][çcÇC]e\s*No\.?\s*[:.]?\s*)\d(?:[\s-]?\d){5,24}(?!\d)/gi,null],
+ ["BELGE",/(?<=Belge\s*No[^:\n]{0,25}:\s*)\d{3,12}(?!\d)/gi,null],
+ ["SASI",/(?<=[ŞS]as[iıİI]\s*No\.?\s*[:.]?\s*)(?:[A-Za-z0-9] ?){16}[A-Za-z0-9](?![A-Za-z0-9])/gi,null],
+ ["SASI",/(?<![A-Z0-9])[A-HJ-NPR-Z0-9]{17}(?![A-Z0-9])/g,v=>/\d/.test(v)&&/[A-Z]/.test(v)],
  ["IBAN",/(?<!\d)TR\d{2}(?:\s?\d{4}){5}\s?\d{2}(?!\d)/gi,validIban],
  ["KART",/(?<!\d)(?:\d(?:[ -]|\n)?){12,18}\d(?!\d)/g,v=>validLuhn(v)],
  ["TCKN",/(?<!\d)[1-9]\d{10}(?!\d)/g,validTckn],
@@ -138,9 +142,10 @@ const RULES=[
  ["KISI",/(?<!\p{L})(\p{Lu}\p{Ll}+)\s+(\p{Lu}\p{Ll}+)(?!\p{L})/gu,(v,m)=>{if(!NAMES.has(m[1])||STREET.test(m[2]))return false;const next=m.input.slice(m.index+v.length).match(/^\s+(\p{Lu}\p{Ll}+)/u);return !(next&&STREET.test(next[1]));}],
 ];
 function detect(text){let found=[];for(const [kind,re,check] of RULES){re.lastIndex=0;let m;while((m=re.exec(text))){const v=m[0];const val=kind==="TCKN"?v.replace(/\D/g,""):v;if(check&&!check(val,m)){re.lastIndex=m.index+1;continue;}found.push({kind,start:m.index,end:m.index+v.length,text:v});}}
+ for(const e of [...found]){const c=e.text.replace(/\s/g,"");if(c.length<6)continue;const re=new RegExp([...c].map(x=>x.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")).join("\\s?"),"gi");let m;while((m=re.exec(text)))found.push({kind:e.kind,start:m.index,end:m.index+m[0].length,text:m[0]});}
  found.sort((a,b)=>a.start-b.start||(b.end-b.start)-(a.end-a.start));const out=[];for(const e of found){if(out.length&&e.start<out[out.length-1].end)continue;out.push(e);}return out;}
 function norm(v){return v.replace(/[\s\-()]/g,"").toLowerCase();}
-const PH=/\[(TCKN|IBAN|KART|TELEFON|EPOSTA|PLAKA|KISI|ADRES)_\d+\]/g;
+const PH=/\[(TCKN|IBAN|KART|TELEFON|EPOSTA|PLAKA|KISI|ADRES|SASI|POLICE|BELGE)_\d+\]/g;
 const API=["127.0.0.1","localhost"].includes(location.hostname)?"/api":location.hostname.endsWith("unickai.com")?"/lab/local-guard/api":"https://unickai.com/lab/local-guard/api";
 let imageFile=null;
 const $=id=>document.getElementById(id);
