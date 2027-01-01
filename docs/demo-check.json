@@ -1,0 +1,48 @@
+[
+ {
+  "name": "kişisel veri maskelenir, cevap doğru",
+  "endpoint": "demo",
+  "json": {
+   "text": "Hasar dosyası HA-9001. Sigortalı Ayşe Korkmaz, TC 10000000146, telefon 0532 111 22 33, e-posta ayse.korkmaz@ornek.com. Araç plakası 34 ABC 123. Hasar tutarı 42.000 TL. Adres: Moda Mahallesi Bahariye Caddesi No: 5 Kadıköy/İstanbul.",
+   "question": "Hasar tutarı ne kadar, sigortalı kim?"
+  },
+  "expect": [
+   {
+    "path": "masked",
+    "not_contains": "Korkmaz"
+   },
+   {
+    "path": "masked",
+    "not_contains": "10000000146"
+   },
+   {
+    "path": "masked",
+    "not_contains": "0532 111 22 33"
+   },
+   {
+    "path": "masked",
+    "not_contains": "ayse.korkmaz"
+   },
+   {
+    "path": "masked",
+    "not_contains": "34 ABC 123"
+   },
+   {
+    "path": "masked",
+    "not_contains": "Bahariye"
+   },
+   {
+    "path": "answer",
+    "not_contains": "Korkmaz"
+   },
+   {
+    "path": "answer",
+    "not_contains": "10000000146"
+   },
+   {
+    "path": "answer",
+    "contains": "42.000"
+   }
+  ]
+ }
+]
