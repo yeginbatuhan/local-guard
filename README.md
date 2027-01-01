@@ -24,7 +24,7 @@ Companies in Türkiye want to ask questions over claim files, contracts and appl
 | Personal data stored raw in the index | 100% | 0% |
 | Personal data still readable in covered scan images | n/a | 0% |
 | Answer facts (e.g. amounts) still readable after covering | n/a | 97% |
-| Avg. answer time (RTX 4070) | 8.6 s | 8.4 s |
+| Avg. answer time (RTX 4070) | 9.0 s | 8.9 s |
 
 Detection by type:
 
